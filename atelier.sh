@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+#
+# atelier.sh : fabrique le materiel local de l'exercice git-patch.
+#
+# Cree, dans le repertoire courant :
+#   interne/          le depot interne de l'equipe. Son historique ne doit
+#                     jamais sortir : messages avec tickets, auteurs internes,
+#                     noms de machines internes.
+#   publication.git   le depot public (bare). Il joue le role de la forge
+#                     publique.
+#   public/           le clone de publication.git dans lequel on prepare
+#                     chaque publication.
+#
+# Le script est idempotent : il supprime et recree ces trois dossiers.
+#
+set -euo pipefail
+
+RACINE="$(pwd)"
+INTERNE="$RACINE/interne"
+PUBLICATION="$RACINE/publication.git"
+PUBLIC="$RACINE/public"
+
+rm -rf "$INTERNE" "$PUBLICATION" "$PUBLIC"
+
+horodate() {
+  export GIT_AUTHOR_DATE="2026-02-02T$1:00+01:00"
+  export GIT_COMMITTER_DATE="2026-02-02T$1:00+01:00"
+}
+
+identite() {
+  export GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2"
+  export GIT_COMMITTER_NAME="$1" GIT_COMMITTER_EMAIL="$2"
+}
+
+logo() {
+  printf '\211PNG\r\n\032\n\000\000\000\rIHDR\000\000\000\001\000\000\000\001\010\006\000\000\000%s' "$1"
+}
+
+# --- 1. le depot interne ------------------------------------------------------
+git init -q -b main "$INTERNE"
+cd "$INTERNE"
+git config commit.gpgsign false
+
+identite "Alice Martin" "alice.martin@interne.local"
+mkdir -p src infra
+cat > README.md <<'EOT'
+# Catalogue
+
+Application de consultation du catalogue.
+EOT
+cat > src/catalogue.yaml <<'EOT'
+catalogue:
+  - produit: velo
+    prix: 450
+  - produit: trottinette
+    prix: 320
+EOT
+cat > src/obsolete.yaml <<'EOT'
+ancien_format: true
+EOT
+cat > infra/deploy.yml <<'EOT'
+build:
+  serveur: srv-build-07.interne.local
+  utilisateur: deploy-catalogue
+EOT
+horodate 09:00
+git add .
+git commit -q -m "feat: catalogue initial (TICKET-101)"
+
+identite "Bruno Keller" "bruno.keller@interne.local"
+cat > src/contact.yaml <<'EOT'
+contact:
+  email: contact@exemple.org
+  telephone: "+33 1 00 00 00 00"
+EOT
+horodate 10:00
+git add src/contact.yaml
+git commit -q -m "feat: page contact (TICKET-112)"
+PREMIERE_SYNC="$(git rev-parse HEAD)"
+
+identite "Alice Martin" "alice.martin@interne.local"
+mkdir -p assets
+logo "v1" > assets/logo.png
+horodate 11:00
+git add assets/logo.png
+git commit -q -m "feat: ajout du logo (TICKET-130)"
+
+identite "Bruno Keller" "bruno.keller@interne.local"
+cat > src/catalogue.yaml <<'EOT'
+catalogue:
+  - produit: velo
+    prix: 470
+  - produit: trottinette
+    prix: 320
+  - produit: casque
+    prix: 45
+EOT
+cat > src/tarifs.yaml <<'EOT'
+tarifs:
+  annee: 2026
+  remise_etudiant: 10
+EOT
+horodate 14:00
+git add src
+git commit -q -m "feat: tarifs 2026 (TICKET-131, valide avec Marc en comite)"
+
+identite "Alice Martin" "alice.martin@interne.local"
+mkdir -p deploy
+cat > deploy/hosts.yml <<'EOT'
+hotes:
+  production: app-catalogue-01.interne.local
+  recette: app-catalogue-rec.interne.local
+EOT
+logo "v2" > assets/logo.png
+horodate 15:00
+git add deploy assets
+git commit -q -m "chore: hotes de deploiement et nouveau logo (TICKET-140)"
+
+identite "Bruno Keller" "bruno.keller@interne.local"
+sed -i.bak 's/+33 1 00 00 00 00/+33 1 23 45 67 89/' src/contact.yaml && rm src/contact.yaml.bak
+git rm -q src/obsolete.yaml
+horodate 16:00
+git add src
+git commit -q -m "fix: numero de telephone, suppression de l'ancien format (TICKET-141)"
+
+git tag v1.0 "$PREMIERE_SYNC"
+
+# --- 2. le depot public : une premiere publication, sans historique interne ---
+git init -q --bare -b main "$PUBLICATION"
+
+identite "Equipe publication" "publication@exemple.org"
+git clone -q "$PUBLICATION" "$PUBLIC" 2>/dev/null
+cd "$PUBLIC"
+git config commit.gpgsign false
+git -C "$INTERNE" archive "$PREMIERE_SYNC" -- . ':!infra' | tar -x -C "$PUBLIC"
+horodate 17:00
+git add .
+git commit -q -m "sync: interne@$(git -C "$INTERNE" rev-parse --short "$PREMIERE_SYNC")" \
+  --trailer "Source-SHA=$PREMIERE_SYNC"
+git push -q origin main
+
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE
+
+echo "Atelier pret dans $RACINE"
+echo
+echo "--- interne : git log --oneline --all ---"
+git -C "$INTERNE" log --oneline --all
+echo
+echo "--- public : git log ---"
+git -C "$PUBLIC" log --format='%h %s%n%(trailers)'
