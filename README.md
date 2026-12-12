@@ -29,8 +29,8 @@ Résultat attendu (fin de la sortie du script) :
 
 ```
 --- interne : git log --oneline --all ---
-847d180 fix: numero de telephone, suppression de l'ancien format (TICKET-141)
-a5de277 chore: hotes de deploiement et nouveau logo (TICKET-140)
+8d9c7fd fix: numero de telephone, suppression de l'ancien format (TICKET-141)
+7ea0fe0 chore: hotes de deploiement, nouveau serveur de build et nouveau logo (TICKET-140)
 a04a270 feat: tarifs 2026 (TICKET-131, valide avec Marc en comite)
 2c954d1 feat: ajout du logo (TICKET-130)
 0b73d76 feat: page contact (TICKET-112)
@@ -151,16 +151,17 @@ Ici, `main` est la branche `main` **du dépôt dans lequel vous êtes**, `intern
 Le patch ne contiendra pas ces 4 commits un par un, mais la différence totale entre l'état `A` et l'état `main`. Commencez par la liste des fichiers concernés :
 
 ```bash
-git diff --stat "$A" main
+git diff --stat "$A"..main
 ```
 
-- `git diff "$A" main` compare deux commits du dépôt courant : l'état déjà publié (`A`) et l'état actuel (`main`). Le résultat contient tout ce qui a changé entre les deux, en une seule différence, quel que soit le nombre de commits intermédiaires ;
+- `git diff "$A"..main` compare deux commits du dépôt courant : l'état déjà publié (`A`) et l'état actuel (`main`). Le résultat contient tout ce qui a changé entre les deux, en une seule différence, quel que soit le nombre de commits intermédiaires ;
+- la notation `..` est la même que pour `git log`, mais le sens diffère : `git log "$A"..main` liste des commits, `git diff "$A"..main` compare seulement deux états, l'un à chaque bout. C'est une autre écriture de `git diff "$A" main` ;
 - `--stat` n'affiche que la liste des fichiers, avec le nombre de lignes ajoutées et retirées, sans le contenu.
 
 Puis le contenu complet :
 
 ```bash
-git diff "$A" main
+git diff "$A"..main
 ```
 
 Chaque fichier commence par `diff --git a/… b/…`, suivi des lignes retirées (`-`) et ajoutées (`+`). Appuyez sur `q` pour quitter l'affichage.
@@ -170,7 +171,7 @@ Chaque fichier commence par `diff --git a/… b/…`, suivi des lignes retirées
 La règle 1 exclut `infra/`. On l'indique à `git diff` avec un **pathspec d'exclusion**, et on vérifie toujours le résultat avec `--stat` avant d'écrire le patch :
 
 ```bash
-git diff --stat "$A" main -- ':!infra/'
+git diff --stat "$A"..main -- ':!infra/'
 ```
 
 | Morceau | Rôle |
@@ -178,11 +179,11 @@ git diff --stat "$A" main -- ':!infra/'
 | `--` | sépare les commits des chemins : avant, des commits, après, des chemins |
 | `':!infra/'` | le pathspec : le `:` annonce une option, le `!` signifie « sauf ». Tout le dépôt, sauf `infra/` |
 
-`infra/` n'a pas changé depuis `A` : la liste est la même qu'avant. L'exclusion reste nécessaire, elle protège la publication le jour où quelqu'un modifiera ce dossier.
+Comparez avec la liste précédente : `infra/deploy.yml`, modifié par TICKET-140, a disparu.
 
 Points à connaître pour s'en servir :
 
-- **Le `--` évite que Git devine.** Sans lui, Git essaie de deviner si chaque argument est un commit ou un chemin, et refuse dès que ce n'est pas évident : `git diff "$A" main docs/` échoue si `docs/` n'existe pas (`Use '--' to separate paths from revisions`), et `git diff "$A" main` échoue si un fichier s'appelle `main`. Avec `--`, il n'y a plus d'ambiguïté. Gardez-le, surtout dans un script.
+- **Le `--` évite que Git devine.** Sans lui, Git essaie de deviner si chaque argument est un commit ou un chemin, et refuse dès que ce n'est pas évident : `git diff "$A"..main docs/` échoue si `docs/` n'existe pas (`Use '--' to separate paths from revisions`). Avec `--`, il n'y a plus d'ambiguïté. Gardez-le, surtout dans un script.
 - **Une exclusion seule prend tout le reste.** Quand il n'y a que des exclusions, Git part de tout le dépôt et retire ce qui est exclu.
 - **Le chemin part du dossier courant.** Lancé depuis `interne/src/`, `':!infra/'` exclurait `src/infra/`, qui n'existe pas, et n'exclurait donc rien. Pour partir de la racine du dépôt, où que vous soyez : `':/!infra/'`.
 - **Les guillemets simples sont indispensables.** Dans bash et zsh, `!` déclenche l'historique du shell (`!infra` chercherait la dernière commande commençant par `infra`).
@@ -197,7 +198,7 @@ Le même pathspec fonctionne avec `git log`, `git add`, `git status`, `git grep`
 La liste vous convient : la même commande, sans `--stat`, écrite dans un fichier :
 
 ```bash
-git diff "$A" main -- ':!infra/' > ../sync.patch
+git diff "$A"..main -- ':!infra/' > ../sync.patch
 cat ../sync.patch
 ```
 
@@ -263,7 +264,7 @@ echo "$B $C"
 
 - `git -C ../interne` : exécute la commande **comme si vous étiez dans `../interne`**, sans changer de dossier. Équivalent de `(cd ../interne && git rev-parse main)` ;
 - `git rev-parse main` traduit le nom `main` en SHA complet. C'est la commande qu'utilisent les scripts pour obtenir un identifiant exact ;
-- `--short` donne la version courte (`847d180`), plus lisible dans un message.
+- `--short` donne la version courte (`8d9c7fd`), plus lisible dans un message.
 
 Puis le commit :
 
@@ -277,7 +278,7 @@ git -c user.name="Equipe publication" -c user.email="publication@exemple.org" \
 |---|---|
 | `git -c user.name="…" -c user.email="…"` | fixe une configuration **pour cette seule commande**, sans toucher à votre `~/.gitconfig`. L'auteur et le committer du commit seront `Equipe publication`. La commande suivante retrouve votre identité habituelle. Attention : `-c` minuscule fixe une configuration, `-C` majuscule change de dossier |
 | `\` en fin de ligne | coupe une longue commande sur plusieurs lignes. Rien ne doit suivre le `\`, pas même un espace |
-| `-m "sync: interne@$C"` | le sujet du commit, avec le SHA court interne, ici `847d180` |
+| `-m "sync: interne@$C"` | le sujet du commit, avec le SHA court interne, ici `8d9c7fd` |
 | `--trailer "Source-SHA=$B"` | ajoute en fin de message la ligne `Source-SHA: <SHA complet>`. C'est elle que l'étape 2 lira à la prochaine publication |
 
 Vérifiez ce que vous venez de créer :
@@ -311,7 +312,7 @@ flowchart RL
     I6(("TICKET-141"))
     I6 -.-> I2
     P1(("sync: interne@0b73d76"))
-    P2(("sync: interne@847d180"))
+    P2(("sync: interne@8d9c7fd"))
     P2 --> P1
     R0(["<small>interne : main</small>"]) -.- I6
     R1(["<small>public : main</small>"]) -.- P2

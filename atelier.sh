@@ -111,10 +111,15 @@ hotes:
   production: app-catalogue-01.interne.local
   recette: app-catalogue-rec.interne.local
 EOT
+cat > infra/deploy.yml <<'EOT'
+build:
+  serveur: srv-build-09.interne.local
+  utilisateur: deploy-catalogue
+EOT
 logo "v2" > assets/logo.png
 horodate 15:00
-git add deploy assets
-git commit -q -m "chore: hotes de deploiement et nouveau logo (TICKET-140)"
+git add deploy infra assets
+git commit -q -m "chore: hotes de deploiement, nouveau serveur de build et nouveau logo (TICKET-140)"
 
 identite "Bruno Keller" "bruno.keller@interne.local"
 sed -i.bak 's/+33 1 00 00 00 00/+33 1 23 45 67 89/' src/contact.yaml && rm src/contact.yaml.bak
