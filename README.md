@@ -219,11 +219,7 @@ cd ../public
 cat ../sync.patch
 ```
 
-Lisez-le en entier, la règle 1 en tête : rien ne doit contenir de nom de machine interne (`*.interne.local`). Chaque fichier commence par `diff --git a/<chemin> b/<chemin>`, ce qui vous dit d'où vient chaque ligne ajoutée (`+`).
-
-**Une partie du patch ne respecte pas la règle 1.** Retournez dans `interne/` (`cd ../interne`), relancez la commande de l'étape 3 en ajoutant l'exclusion qui manque (voir « Exclure ce qui ne se publie pas »), revenez dans `public/` et relisez le patch : le problème doit avoir disparu.
-
-Sur un vrai patch de plusieurs milliers de lignes, la lecture ne suffit plus : `grep -n 'interne\.local' ../sync.patch` liste les lignes fautives, et aucune sortie veut dire que le patch est propre.
+Une partie de ce patch ne respecte pas la règle 1. Trouvez-la, et trouvez le moyen de la respecter.
 
 ### Résumer le patch
 
