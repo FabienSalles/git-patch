@@ -45,6 +45,7 @@ logo() {
 git init -q -b main "$INTERNE"
 cd "$INTERNE"
 git config commit.gpgsign false
+git config core.autocrlf false
 
 identite "Alice Martin" "alice.martin@interne.local"
 mkdir -p src infra
@@ -139,7 +140,7 @@ git tag v1.0 "$PREMIERE_SYNC"
 git init -q --bare -b main "$PUBLICATION"
 
 identite "Equipe publication" "publication@exemple.org"
-git clone -q "$PUBLICATION" "$PUBLIC" 2>/dev/null
+git clone -q -c core.autocrlf=false "$PUBLICATION" "$PUBLIC" 2>/dev/null
 cd "$PUBLIC"
 git config commit.gpgsign false
 git -C "$INTERNE" archive "$PREMIERE_SYNC" -- . ':!infra' | tar -x -C "$PUBLIC"

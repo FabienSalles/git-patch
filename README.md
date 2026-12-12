@@ -8,7 +8,7 @@
 
 - Git 2.32 ou plus (option `--trailer` de `git commit`). Vérifier avec `git --version`
 - Savoir lire `git log` et `git diff` : jour 1, chapitre 06
-- Un terminal bash. Sous Windows : Git Bash, pas PowerShell
+- Un terminal bash : sous Linux et macOS, le terminal habituel ; sous Windows, **Git Bash**, installé avec [Git for Windows](https://gitforwindows.org/). Toutes les commandes de l'exercice se tapent dans Git Bash, pas dans PowerShell ni dans l'invite de commandes
 - Aucun compte ni accès réseau au-delà du `git clone` initial : les deux dépôts sont fabriqués sur votre poste
 
 ## 1. Cloner l'exercice et fabriquer l'atelier
