@@ -213,7 +213,21 @@ Le patch est prêt, retour dans le dépôt qui va le recevoir :
 cd ../public
 ```
 
-`git apply` sait **lire** un patch sans rien modifier. Toutes les commandes de cette étape et de la suivante sont sans effet sur vos fichiers.
+### Lire le patch
+
+```bash
+cat ../sync.patch
+```
+
+Lisez-le en entier, la règle 1 en tête : rien ne doit contenir de nom de machine interne (`*.interne.local`). Chaque fichier commence par `diff --git a/<chemin> b/<chemin>`, ce qui vous dit d'où vient chaque ligne ajoutée (`+`).
+
+**Une partie du patch ne respecte pas la règle 1.** Retournez dans `interne/` (`cd ../interne`), relancez la commande de l'étape 3 en ajoutant l'exclusion qui manque (voir « Exclure ce qui ne se publie pas »), revenez dans `public/` et relisez le patch : le problème doit avoir disparu.
+
+Sur un vrai patch de plusieurs milliers de lignes, la lecture ne suffit plus : `grep -n 'interne\.local' ../sync.patch` liste les lignes fautives, et aucune sortie veut dire que le patch est propre.
+
+### Résumer le patch
+
+`git apply` sait aussi **lire** un patch sans rien modifier :
 
 ```bash
 git apply --stat ../sync.patch
@@ -221,9 +235,7 @@ git apply --summary ../sync.patch
 ```
 
 - `--stat` : un fichier par ligne, avec le nombre de lignes ajoutées et retirées. Il donne la taille du changement.
-- `--summary` : seulement les opérations sur les fichiers, `create mode` (création), `delete mode` (suppression), `rename` (renommage), `mode change` (droits). C'est la plus utile avant une publication : un nouveau fichier saute aux yeux, alors qu'il se noie dans un long `--stat`.
-
-Lisez la sortie avec la règle 1 en tête. **Un fichier ne devrait pas partir.** Ouvrez-le dans `../interne` pour vérifier. Pour régénérer le patch, retournez dans `interne/` (`cd ../interne`), relancez la commande de l'étape 3 en ajoutant l'exclusion qui manque (voir « Exclure ce qui ne se publie pas »), puis revenez dans `public/` et relancez `--summary` : le fichier doit avoir disparu.
+- `--summary` : seulement les fichiers créés (`create mode`), supprimés (`delete mode`), renommés (`rename`) ou dont les droits changent (`mode change`). Un fichier dont seul le contenu change n'y figure pas.
 
 ## 5. Vérifier que le patch s'applique
 

@@ -173,13 +173,13 @@ if [ "$MODE" = "--solution" ]; then
 
   cd "$PUBLIC"
   etape "4. Relire le patch (dans public/)"
-  montre "git apply --stat ../sync.patch"
-  montre "git apply --summary ../sync.patch"
-  note "deploy/hosts.yml contient des noms de machines internes : il ne doit pas partir"
+  montre "cat ../sync.patch"
+  note "deploy/hosts.yml ajoute des noms de machines internes (*.interne.local) : la regle 1 interdit de le publier"
   cd "$INTERNE"
-  montre "cat deploy/hosts.yml"
   montre "git diff \"\$A\"..main -- ':!infra/' ':!deploy/' > ../sync.patch"
   cd "$PUBLIC"
+  montre "grep -n 'interne\\.local' ../sync.patch || echo 'patch propre'"
+  montre "git apply --stat ../sync.patch"
   montre "git apply --summary ../sync.patch"
 
   etape "5. Verifier que le patch s'applique"
