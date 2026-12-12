@@ -184,10 +184,14 @@ if [ "$MODE" = "--solution" ]; then
 
   etape "5. Verifier que le patch s'applique"
   montre "git apply --check ../sync.patch || true"
-  note "le logo est binaire : sans --binary, le patch ne contient que 'Binary files ... differ'"
+  note "sans --binary, on ne peut pas appliquer un patch qui contient un fichier binaire (ici assets/logo.png) :"
+  note "git diff n'y ecrit que 'Binary files ... differ', sans le contenu du fichier, git apply n'a rien pour le recreer"
+  montre "grep -n 'Binary files' ../sync.patch"
   cd "$INTERNE"
   montre "git diff --binary \"\$A\"..main -- ':!infra/' ':!deploy/' > ../sync.patch"
   cd "$PUBLIC"
+  note "avec --binary, git diff encode le contenu du fichier dans le patch, dans un bloc 'GIT binary patch'"
+  montre "grep -n -A1 'GIT binary patch' ../sync.patch"
   montre "git apply --check ../sync.patch && echo 'le patch s applique'"
 
   etape "6. Appliquer et committer"
