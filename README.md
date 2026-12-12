@@ -117,43 +117,63 @@ Résultat attendu :
 
 Essayez sans `valueonly`, puis avec `%(trailers)` seul, pour voir la différence. Les guillemets simples autour du gabarit sont obligatoires : sans eux, le shell interpréterait les parenthèses.
 
-### Lire l'état interne sans changer de dossier
-
-```bash
-git -C ../interne rev-parse main
-```
-
-- `git -C <dossier>` exécute la commande **comme si vous étiez dans ce dossier**, sans faire de `cd`. Vous restez dans `public/` et interrogez `interne/`. C'est l'équivalent de `(cd ../interne && git rev-parse main)`.
-- `git rev-parse <nom>` traduit un nom (branche, tag, `HEAD`, `main~2`…) en SHA complet. C'est la commande qu'utilisent les scripts pour obtenir un identifiant exact.
-- `git rev-parse --short main` donne la version courte (`847d180`), utile pour un message lisible.
-
-### Ranger les deux valeurs dans des variables
+Gardez cette valeur dans une variable :
 
 ```bash
 A=$(git log -1 --format='%(trailers:key=Source-SHA,valueonly)')
-B=$(git -C ../interne rev-parse main)
 echo "$A"
-echo "$B"
 ```
 
-`$( … )` exécute la commande et récupère sa sortie. `A` est le dernier commit publié, `B` celui que l'on va publier. Ces variables vivent dans votre terminal : si vous en ouvrez un autre, relancez ces deux lignes.
+`$( … )` exécute la commande et récupère sa sortie. La variable vit dans votre terminal : si vous en ouvrez un autre, relancez la ligne.
 
-## 3. Produire le patch
+`A` est un commit **du dépôt interne** : c'est pour cela que le trailer le stocke. Dans `public/`, ce SHA n'existe pas (`git show "$A"` y échoue, essayez). Il ne prend son sens qu'une fois dans `interne/`.
+
+## 3. Produire le patch, dans le dépôt interne
+
+Le patch se calcule là où se trouvent les deux états à comparer : dans `interne/`. Changez de dossier :
 
 ```bash
-git -C ../interne diff "$A" main -- . ':!infra/' > ../sync.patch
+cd ../interne
+git log --oneline
+```
+
+### Repérer les deux bornes
+
+```bash
+git log --oneline "$A"..main
+```
+
+`A..main` désigne les commits accessibles depuis `main` mais pas depuis `A`, donc ceux qui n'ont pas encore été publiés. Attendu : les 4 commits TICKET-130 à TICKET-141.
+
+Notez aussi la cible, qui servira au message du commit public :
+
+```bash
+B=$(git rev-parse main)
+C=$(git rev-parse --short main)
+echo "$B $C"
+```
+
+- `git rev-parse <nom>` traduit un nom (branche, tag, `HEAD`, `main~2`…) en SHA complet. Ici, `main` est la branche `main` **du dépôt dans lequel vous êtes**, `interne/`. C'est la commande qu'utilisent les scripts pour obtenir un identifiant exact ;
+- `--short` donne la version courte (`847d180`), utile pour un message lisible.
+
+### Écrire le patch
+
+```bash
+git diff "$A" main -- . ':!infra/' > ../sync.patch
 ```
 
 Morceau par morceau :
 
 | Morceau | Rôle |
 |---|---|
-| `git -C ../interne diff` | calcule une différence dans le dépôt interne |
-| `"$A" main` | entre deux commits : l'état publié (`A`) et l'état actuel (`main`). Le résultat contient tout ce qui a changé entre les deux, en une seule différence, quel que soit le nombre de commits intermédiaires |
+| `git diff` | calcule une différence dans le dépôt courant, `interne/` |
+| `"$A" main` | entre deux commits de ce dépôt : l'état déjà publié (`A`) et l'état actuel (`main` d'`interne`). Le résultat contient tout ce qui a changé entre les deux, en une seule différence, quel que soit le nombre de commits intermédiaires |
 | `--` | sépare les commits des chemins. Tout ce qui suit est un chemin, même si un fichier s'appelait `main` |
 | `.` | le chemin inclus : tout le dépôt |
 | `':!infra/'` | le chemin exclu : tout ce qui est sous `infra/` |
-| `> ../sync.patch` | écrit le résultat dans un fichier au lieu de l'afficher |
+| `> ../sync.patch` | écrit le résultat dans un fichier, à côté des deux dépôts, au lieu de l'afficher |
+
+Le dépôt `public/` n'intervient pas dans ce calcul. Le patch est un simple fichier texte : il décrit comment passer de l'état `A` à l'état `main`. Comme `public/` contient exactement l'état `A` (hors exclusions), il pourra recevoir ce patch.
 
 Ouvrez `../sync.patch` dans un éditeur ou avec `cat` : c'est du texte, le même que celui qu'affiche `git diff`. Chaque fichier commence par `diff --git a/… b/…`, suivi des lignes retirées (`-`) et ajoutées (`+`).
 
@@ -169,14 +189,20 @@ Ouvrez `../sync.patch` dans un éditeur ou avec `cat` : c'est du texte, le même
 - **Toujours tester avant d'écrire le patch**, avec `--stat`, qui liste les fichiers retenus sans le contenu :
 
   ```bash
-  git -C ../interne diff --stat "$A" main -- . ':!infra/'
+  git diff --stat "$A" main -- . ':!infra/'
   ```
 
   Si un fichier exclu apparaît encore, l'exclusion est mal écrite.
 
 Le même pathspec fonctionne avec `git log`, `git add`, `git status`, `git grep`, `git restore` : `git log --oneline -- . ':!docs/'` montre les commits qui touchent autre chose que la documentation.
 
-## 4. Relire le patch avant de l'appliquer
+## 4. Relire le patch avant de l'appliquer, dans le dépôt public
+
+Le patch est prêt, retour dans le dépôt qui va le recevoir :
+
+```bash
+cd ../public
+```
 
 `git apply` sait **lire** un patch sans rien modifier. Toutes les commandes de cette étape et de la suivante sont sans effet sur vos fichiers.
 
@@ -188,7 +214,7 @@ git apply --summary ../sync.patch
 - `--stat` : un fichier par ligne, avec le nombre de lignes ajoutées et retirées. Il donne la taille du changement.
 - `--summary` : seulement les opérations sur les fichiers, `create mode` (création), `delete mode` (suppression), `rename` (renommage), `mode change` (droits). C'est la plus utile avant une publication : un nouveau fichier saute aux yeux, alors qu'il se noie dans un long `--stat`.
 
-Lisez la sortie de `--summary` avec la règle 1 en tête. **Un fichier ne devrait pas partir.** Ouvrez-le dans `../interne` pour vérifier, puis régénérez le patch en ajoutant l'exclusion qui manque (voir « Bien se servir des exclusions »). Relancez `--summary` : le fichier doit avoir disparu.
+Lisez la sortie de `--summary` avec la règle 1 en tête. **Un fichier ne devrait pas partir.** Ouvrez-le dans `../interne` pour vérifier. Pour régénérer le patch, retournez dans `interne/` (`cd ../interne`), relancez la commande de l'étape 3 en ajoutant l'exclusion qui manque (voir « Bien se servir des exclusions »), puis revenez dans `public/` et relancez `--summary` : le fichier doit avoir disparu.
 
 ## 5. Vérifier que le patch s'applique
 
@@ -198,7 +224,7 @@ git apply --check ../sync.patch
 
 `--check` simule l'application : il dit si chaque modification trouverait sa place dans les fichiers du dossier courant, sans rien écrire. Aucune sortie veut dire que tout s'appliquerait.
 
-Ici, il échoue sur un fichier. Lisez le message d'erreur : il nomme le fichier et la raison. Indice : regardez comment ce fichier apparaît dans `../sync.patch`, puis cherchez dans `git diff --help` l'option qui écrit le contenu complet de ce type de fichier. Ajoutez-la à la commande de l'étape 3, régénérez le patch, et relancez `--check` jusqu'à ce qu'il ne dise plus rien.
+Ici, il échoue sur un fichier. Lisez le message d'erreur : il nomme le fichier et la raison. Indice : regardez comment ce fichier apparaît dans `../sync.patch`, puis cherchez dans `git diff --help` l'option qui écrit le contenu complet de ce type de fichier. Ajoutez-la à la commande de l'étape 3 (dans `interne/`), régénérez le patch, puis relancez `--check` depuis `public/` jusqu'à ce qu'il ne dise plus rien.
 
 ## 6. Appliquer et committer
 
@@ -220,7 +246,7 @@ Si `git apply` échoue alors que `--check` passait, rien n'est appliqué : `git 
 
 ```bash
 git -c user.name="Equipe publication" -c user.email="publication@exemple.org" \
-  commit -m "sync: interne@$(git -C ../interne rev-parse --short main)" \
+  commit -m "sync: interne@$C" \
   --trailer "Source-SHA=$B"
 ```
 
@@ -230,7 +256,7 @@ Morceau par morceau :
 |---|---|
 | `git -c user.name="…" -c user.email="…"` | fixe une configuration **pour cette seule commande**, sans toucher à votre `~/.gitconfig`. L'auteur et le committer du commit seront `Equipe publication`. La commande suivante retrouve votre identité habituelle |
 | `\` en fin de ligne | coupe une longue commande sur plusieurs lignes. Rien ne doit suivre le `\`, pas même un espace |
-| `-m "sync: interne@…"` | le sujet du commit. `$(git -C ../interne rev-parse --short main)` y insère le SHA court interne, ici `847d180` |
+| `-m "sync: interne@$C"` | le sujet du commit. `$C` est le SHA court interne noté à l'étape 3, ici `847d180` |
 | `--trailer "Source-SHA=$B"` | ajoute en fin de message la ligne `Source-SHA: <SHA complet>`. C'est elle que l'étape 2 lira à la prochaine publication |
 
 Vérifiez ce que vous venez de créer :
@@ -278,7 +304,8 @@ flowchart RL
 git -C ../interne format-patch -1 --stdout main | head -5
 ```
 
-- `git format-patch -1 main` produit un fichier par commit (ici le dernier), au format d'un e-mail ;
+- `git -C ../interne` : exécute la commande **comme si vous étiez dans `../interne`**, sans faire de `cd`. Vous restez dans `public/`. C'est pratique pour une commande ponctuelle sur un autre dépôt, et c'est ce qu'utilisent les scripts. On aurait pu écrire toutes les étapes de l'exercice ainsi, au prix de commandes plus longues et de la question « dans quel dépôt est ce `main` ? » ;
+- `git format-patch -1 main` produit un fichier par commit (ici le dernier de `main`, dans `interne`), au format d'un e-mail ;
 - `--stdout` l'affiche au lieu d'écrire un fichier ;
 - `| head -5` ne garde que les 5 premières lignes.
 
@@ -294,8 +321,8 @@ Regardez les lignes `From:` et `Subject:`. `git format-patch` et `git am` transp
 ## Critères de réussite
 
 - Le dépôt `publication.git` contient deux commits `sync`, sans aucun message, auteur ni nom de machine interne
-- Le trailer `Source-SHA` du dernier commit public vaut `git -C interne rev-parse main`
-- Vous savez expliquer ce que font `-C`, `rev-parse`, `--format='%(trailers…)'`, un pathspec `':!…'`, `--summary`, `--check`, `--binary`, `--index`, `-c` et `--trailer`
+- Le trailer `Source-SHA` du dernier commit public vaut le `git rev-parse main` d'`interne/`
+- Vous savez expliquer ce que font `rev-parse`, `A..main`, `--format='%(trailers…)'`, un pathspec `':!…'`, `--summary`, `--check`, `--binary`, `--index`, `-c` et `--trailer`
 - Vous savez dire pourquoi `git diff` / `git apply` plutôt que `git format-patch` / `git am` dans ce sens
 
 ## Variante
