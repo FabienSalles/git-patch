@@ -181,15 +181,14 @@ git diff --stat "$A"..main -- ':!infra/'
 
 Comparez avec la liste précédente : `infra/deploy.yml`, modifié par TICKET-140, a disparu.
 
-Points à connaître pour s'en servir :
+À retenir :
 
-- **Le `--` évite que Git devine.** Sans lui, Git essaie de deviner si chaque argument est un commit ou un chemin, et refuse dès que ce n'est pas évident : `git diff "$A"..main docs/` échoue si `docs/` n'existe pas (`Use '--' to separate paths from revisions`). Avec `--`, il n'y a plus d'ambiguïté. Gardez-le, surtout dans un script.
-- **Une exclusion seule prend tout le reste.** Quand il n'y a que des exclusions, Git part de tout le dépôt et retire ce qui est exclu.
-- **Le chemin part du dossier courant.** Lancé depuis `interne/src/`, `':!infra/'` exclurait `src/infra/`, qui n'existe pas, et n'exclurait donc rien. Pour partir de la racine du dépôt, où que vous soyez : `':/!infra/'`.
-- **Les guillemets simples sont indispensables.** Dans bash et zsh, `!` déclenche l'historique du shell (`!infra` chercherait la dernière commande commençant par `infra`).
-- **On peut en enchaîner plusieurs** : `-- ':!infra/' ':!*.env' ':!docs/interne/'`.
-- **Les motifs acceptent les jokers** : `':!*.env'` exclut tous les fichiers `.env`, à n'importe quel niveau.
-- **La forme longue fait la même chose** et se lit mieux dans un script : `':(exclude)infra/'`.
+- **`--`** : sans lui, Git refuse un chemin absent du répertoire de travail (`fatal: ambiguous argument`), y compris une exclusion préventive comme `':!secrets/'`.
+- **Exclusion seule** : Git prend tout le dépôt, moins ce qui est exclu.
+- **Dossier courant** : depuis `src/`, `':!infra/'` vise `src/infra/`. `':/!infra/'` part de la racine.
+- **Guillemets simples** obligatoires : sinon le shell interprète `!`.
+- **Plusieurs exclusions et jokers** : `-- ':!infra/' ':!*.env'`.
+- **Forme longue**, plus lisible dans un script : `':(exclude)infra/'`.
 
 Le même pathspec fonctionne avec `git log`, `git add`, `git status`, `git grep`, `git restore` : `git log --oneline -- ':!docs/'` montre les commits qui touchent autre chose que la documentation.
 
