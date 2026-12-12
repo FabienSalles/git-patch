@@ -143,7 +143,7 @@ git log --oneline
 git log --oneline "$A"..main
 ```
 
-`A..main` désigne les commits accessibles depuis `main` mais pas depuis `A`, donc ceux qui n'ont pas encore été publiés. Attendu : les 4 commits TICKET-130 à TICKET-141.
+`"$A"..main` liste les commits faits **après** `A`, jusqu'à `main` inclus. `A` lui-même n'en fait pas partie, puisqu'il est déjà publié. Ce sont donc exactement les commits qui manquent côté public. Attendu : les 4 commits TICKET-130 à TICKET-141.
 
 Notez aussi la cible, qui servira au message du commit public :
 
