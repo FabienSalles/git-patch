@@ -329,16 +329,30 @@ flowchart RL
 
 ## 8. Pourquoi pas `git format-patch` ici ?
 
+`git format-patch` produit aussi des patchs, mais d'une autre façon. Essayez-le sur les mêmes commits :
+
 ```bash
-git -C ../interne format-patch -1 --stdout main | head -5
+cd ../interne
+git format-patch "$A"..main
+ls *.patch
 ```
 
-- `git -C ../interne` : comme à l'étape 6, la commande s'exécute dans `interne/` sans quitter `public/` ;
-- `git format-patch -1 main` produit un fichier par commit (ici le dernier de `main`, dans `interne`), au format d'un e-mail ;
-- `--stdout` l'affiche au lieu d'écrire un fichier ;
-- `| head -5` ne garde que les 5 premières lignes.
+Il crée **un fichier par commit** (4 ici), là où `git diff` produisait une seule différence. Comparez le début d'un de ces fichiers avec celui de votre patch :
 
-Regardez les lignes `From:` et `Subject:`. `git format-patch` et `git am` transportent l'auteur, la date et le message de chaque commit. C'est leur intérêt quand on veut conserver l'attribution (rapatrier la contribution d'une personne extérieure, par exemple), et exactement ce que la règle 2 interdit ici.
+```bash
+head -5 0001-*.patch
+head -5 ../sync.patch
+```
+
+Le fichier de `format-patch` commence par `From: Alice Martin <alice.martin@interne.local>` et `Subject: [PATCH 1/4] feat: ajout du logo (TICKET-130)` : il transporte l'auteur, la date et le message du commit, pour que `git am` recrée le commit à l'identique. Votre `sync.patch` commence directement par `diff --git` : seulement le code.
+
+C'est l'intérêt de `format-patch` et `git am` quand on veut conserver l'attribution (rapatrier la contribution d'une personne extérieure, par exemple), et exactement ce que la règle 2 interdit ici.
+
+Supprimez ces fichiers, ils n'ont pas leur place dans le dépôt interne :
+
+```bash
+rm 0*.patch
+```
 
 | | `git diff` + `git apply` | `git format-patch` + `git am` |
 |---|---|---|

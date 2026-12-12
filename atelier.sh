@@ -207,8 +207,13 @@ if [ "$MODE" = "--solution" ]; then
   montre "git push -q origin main && git -C ../publication.git log --oneline main"
 
   etape "8. Pourquoi pas git format-patch ici ?"
-  montre "git -C ../interne format-patch -1 --stdout main | head -5"
-  note "From: et Subject: emportent l'auteur et le message internes"
+  cd "$INTERNE"
+  montre "git format-patch \"\$A\"..main"
+  note "un fichier par commit, la ou git diff produisait une seule difference"
+  montre "head -5 0001-*.patch"
+  montre "head -5 ../sync.patch"
+  note "From: et Subject: emportent l'auteur et le message internes, sync.patch ne contient que le code"
+  montre "rm 0*.patch"
 
   printf '\nSolution rejouee dans %s\n' "$RACINE"
   exit 0
