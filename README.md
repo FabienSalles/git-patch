@@ -223,7 +223,7 @@ git apply --summary ../sync.patch
 - `--stat` : un fichier par ligne, avec le nombre de lignes ajoutées et retirées. Il donne la taille du changement.
 - `--summary` : seulement les opérations sur les fichiers, `create mode` (création), `delete mode` (suppression), `rename` (renommage), `mode change` (droits). C'est la plus utile avant une publication : un nouveau fichier saute aux yeux, alors qu'il se noie dans un long `--stat`.
 
-Lisez la sortie de `--summary` avec la règle 1 en tête. **Un fichier ne devrait pas partir.** Ouvrez-le dans `../interne` pour vérifier. Pour régénérer le patch, retournez dans `interne/` (`cd ../interne`), relancez la commande de l'étape 3 en ajoutant l'exclusion qui manque (voir « Exclure ce qui ne se publie pas »), puis revenez dans `public/` et relancez `--summary` : le fichier doit avoir disparu.
+Lisez la sortie avec la règle 1 en tête. **Un fichier ne devrait pas partir.** Ouvrez-le dans `../interne` pour vérifier. Pour régénérer le patch, retournez dans `interne/` (`cd ../interne`), relancez la commande de l'étape 3 en ajoutant l'exclusion qui manque (voir « Exclure ce qui ne se publie pas »), puis revenez dans `public/` et relancez `--summary` : le fichier doit avoir disparu.
 
 ## 5. Vérifier que le patch s'applique
 
