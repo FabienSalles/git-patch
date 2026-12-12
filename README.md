@@ -349,3 +349,13 @@ Regardez les lignes `From:` et `Subject:`. `git format-patch` et `git am` transp
 ## Variante
 
 Ajoutez un commit dans `interne/` (un nouveau fichier `src/stock.yaml`), puis refaites une synchronisation complète sans relire cet énoncé.
+
+## Solution
+
+Une fois l'exercice terminé, rejouez la correction commentée :
+
+```bash
+bash atelier.sh --solution
+```
+
+Le script fabrique un atelier neuf dans `solution/`, sans toucher à vos dossiers, puis y exécute chaque étape en affichant la commande avant son résultat, pièges compris. Comparez avec ce que vous avez obtenu.

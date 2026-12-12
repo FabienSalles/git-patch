@@ -13,9 +13,14 @@
 #
 # Le script est idempotent : il supprime et recree ces trois dossiers.
 #
+# bash atelier.sh --solution : fabrique un atelier neuf dans solution/ (votre
+# travail n'est pas touche), puis y rejoue la correction pas a pas.
+#
 set -euo pipefail
 
+MODE="${1:-}"
 RACINE="$(pwd)"
+[ "$MODE" = "--solution" ] && RACINE="$RACINE/solution" && mkdir -p "$RACINE"
 INTERNE="$RACINE/interne"
 PUBLICATION="$RACINE/publication.git"
 PUBLIC="$RACINE/public"
@@ -146,6 +151,63 @@ git push -q origin main
 
 unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE
+
+if [ "$MODE" = "--solution" ]; then
+  montre() { printf '\n\033[1m$ %s\033[0m\n' "$1"; eval "$1"; }
+  etape() { printf '\n\033[1;33m== %s ==\033[0m\n' "$1"; }
+  note() { printf '\033[2m# %s\033[0m\n' "$1"; }
+
+  cd "$PUBLIC"
+  etape "2. Retrouver le point de depart (dans public/)"
+  montre "git log -1"
+  montre "A=\$(git log -1 --format='%(trailers:key=Source-SHA,valueonly)'); echo \"\$A\""
+
+  cd "$INTERNE"
+  etape "3. Produire le patch (dans interne/)"
+  montre "git log --oneline \"\$A\"..main"
+  montre "git diff --stat \"\$A\"..main"
+  montre "git diff --stat \"\$A\"..main -- ':!infra/'"
+  note "infra/deploy.yml a disparu de la liste"
+  montre "git diff \"\$A\"..main -- ':!infra/' > ../sync.patch"
+
+  cd "$PUBLIC"
+  etape "4. Relire le patch (dans public/)"
+  montre "git apply --stat ../sync.patch"
+  montre "git apply --summary ../sync.patch"
+  note "deploy/hosts.yml contient des noms de machines internes : il ne doit pas partir"
+  cd "$INTERNE"
+  montre "cat deploy/hosts.yml"
+  montre "git diff \"\$A\"..main -- ':!infra/' ':!deploy/' > ../sync.patch"
+  cd "$PUBLIC"
+  montre "git apply --summary ../sync.patch"
+
+  etape "5. Verifier que le patch s'applique"
+  montre "git apply --check ../sync.patch || true"
+  note "le logo est binaire : sans --binary, le patch ne contient que 'Binary files ... differ'"
+  cd "$INTERNE"
+  montre "git diff --binary \"\$A\"..main -- ':!infra/' ':!deploy/' > ../sync.patch"
+  cd "$PUBLIC"
+  montre "git apply --check ../sync.patch && echo 'le patch s applique'"
+
+  etape "6. Appliquer et committer"
+  montre "git apply --index ../sync.patch"
+  montre "git status --short"
+  montre "B=\$(git -C ../interne rev-parse main); C=\$(git -C ../interne rev-parse --short main); echo \"\$B \$C\""
+  montre "git -c user.name='Equipe publication' -c user.email='publication@exemple.org' commit -q -m \"sync: interne@\$C\" --trailer \"Source-SHA=\$B\""
+
+  etape "7. Verifier, puis publier"
+  montre "git log --format='%h %an %s%n%(trailers)'"
+  montre "diff -r -x .git -x infra -x deploy ../interne . && echo 'identique hors exclusions'"
+  montre "grep -r 'interne.local' --exclude-dir=.git . || echo 'aucun nom de machine interne'"
+  montre "git push -q origin main && git -C ../publication.git log --oneline main"
+
+  etape "8. Pourquoi pas git format-patch ici ?"
+  montre "git -C ../interne format-patch -1 --stdout main | head -5"
+  note "From: et Subject: emportent l'auteur et le message internes"
+
+  printf '\nSolution rejouee dans %s\n' "$RACINE"
+  exit 0
+fi
 
 echo "Atelier pret dans $RACINE"
 echo
