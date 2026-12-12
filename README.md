@@ -134,10 +134,9 @@ Le patch se calcule là où se trouvent les deux états à comparer : dans `inte
 
 ```bash
 cd ../interne
-git log --oneline
 ```
 
-### Repérer les deux bornes
+### Voir ce qui n'a pas encore été publié
 
 ```bash
 git log --oneline "$A"..main
@@ -145,56 +144,66 @@ git log --oneline "$A"..main
 
 `"$A"..main` liste les commits faits **après** `A`, jusqu'à `main` inclus. `A` lui-même n'en fait pas partie, puisqu'il est déjà publié. Ce sont donc exactement les commits qui manquent côté public. Attendu : les 4 commits TICKET-130 à TICKET-141.
 
-Notez aussi la cible, qui servira au message du commit public :
+Ici, `main` est la branche `main` **du dépôt dans lequel vous êtes**, `interne/`.
+
+### Regarder la différence avant de l'écrire
+
+Le patch ne contiendra pas ces 4 commits un par un, mais la différence totale entre l'état `A` et l'état `main`. Commencez par la liste des fichiers concernés :
 
 ```bash
-B=$(git rev-parse main)
-C=$(git rev-parse --short main)
-echo "$B $C"
+git diff --stat "$A" main
 ```
 
-- `git rev-parse <nom>` traduit un nom (branche, tag, `HEAD`, `main~2`…) en SHA complet. Ici, `main` est la branche `main` **du dépôt dans lequel vous êtes**, `interne/`. C'est la commande qu'utilisent les scripts pour obtenir un identifiant exact ;
-- `--short` donne la version courte (`847d180`), utile pour un message lisible.
+- `git diff "$A" main` compare deux commits du dépôt courant : l'état déjà publié (`A`) et l'état actuel (`main`). Le résultat contient tout ce qui a changé entre les deux, en une seule différence, quel que soit le nombre de commits intermédiaires ;
+- `--stat` n'affiche que la liste des fichiers, avec le nombre de lignes ajoutées et retirées, sans le contenu.
 
-### Écrire le patch
+Puis le contenu complet :
 
 ```bash
-git diff "$A" main -- . ':!infra/' > ../sync.patch
+git diff "$A" main
 ```
 
-Morceau par morceau :
+Chaque fichier commence par `diff --git a/… b/…`, suivi des lignes retirées (`-`) et ajoutées (`+`). Appuyez sur `q` pour quitter l'affichage.
+
+### Exclure ce qui ne se publie pas
+
+La règle 1 exclut `infra/`. On l'indique à `git diff` avec un **pathspec d'exclusion**, et on vérifie toujours le résultat avec `--stat` avant d'écrire le patch :
+
+```bash
+git diff --stat "$A" main -- ':!infra/'
+```
 
 | Morceau | Rôle |
 |---|---|
-| `git diff` | calcule une différence dans le dépôt courant, `interne/` |
-| `"$A" main` | entre deux commits de ce dépôt : l'état déjà publié (`A`) et l'état actuel (`main` d'`interne`). Le résultat contient tout ce qui a changé entre les deux, en une seule différence, quel que soit le nombre de commits intermédiaires |
-| `--` | sépare les commits des chemins. Tout ce qui suit est un chemin, même si un fichier s'appelait `main` |
-| `.` | le chemin inclus : tout le dépôt |
-| `':!infra/'` | le chemin exclu : tout ce qui est sous `infra/` |
-| `> ../sync.patch` | écrit le résultat dans un fichier, à côté des deux dépôts, au lieu de l'afficher |
+| `--` | sépare les commits des chemins : avant, des commits, après, des chemins |
+| `':!infra/'` | le pathspec : le `:` annonce une option, le `!` signifie « sauf ». Tout le dépôt, sauf `infra/` |
 
-Le dépôt `public/` n'intervient pas dans ce calcul. Le patch est un simple fichier texte : il décrit comment passer de l'état `A` à l'état `main`. Comme `public/` contient exactement l'état `A` (hors exclusions), il pourra recevoir ce patch.
+`infra/` n'a pas changé depuis `A` : la liste est la même qu'avant. L'exclusion reste nécessaire, elle protège la publication le jour où quelqu'un modifiera ce dossier.
 
-Ouvrez `../sync.patch` dans un éditeur ou avec `cat` : c'est du texte, le même que celui qu'affiche `git diff`. Chaque fichier commence par `diff --git a/… b/…`, suivi des lignes retirées (`-`) et ajoutées (`+`).
+Points à connaître pour s'en servir :
 
-### Bien se servir des exclusions
-
-`':!infra/'` est un **pathspec d'exclusion**. Le `:` annonce une option de pathspec, le `!` signifie « sauf ». Points à connaître :
-
-- **Une exclusion a besoin d'une inclusion.** Le `.` dit « tout le dépôt », l'exclusion retire une partie de ce tout. Avec un Git récent, une exclusion seule fonctionne aussi, mais écrire le `.` rend l'intention lisible.
+- **Le `--` évite que Git devine.** Sans lui, Git essaie de deviner si chaque argument est un commit ou un chemin, et refuse dès que ce n'est pas évident : `git diff "$A" main docs/` échoue si `docs/` n'existe pas (`Use '--' to separate paths from revisions`), et `git diff "$A" main` échoue si un fichier s'appelle `main`. Avec `--`, il n'y a plus d'ambiguïté. Gardez-le, surtout dans un script.
+- **Une exclusion seule prend tout le reste.** Quand il n'y a que des exclusions, Git part de tout le dépôt et retire ce qui est exclu.
+- **Le chemin part du dossier courant.** Lancé depuis `interne/src/`, `':!infra/'` exclurait `src/infra/`, qui n'existe pas, et n'exclurait donc rien. Pour partir de la racine du dépôt, où que vous soyez : `':/!infra/'`.
 - **Les guillemets simples sont indispensables.** Dans bash et zsh, `!` déclenche l'historique du shell (`!infra` chercherait la dernière commande commençant par `infra`).
-- **La forme longue fait la même chose** et se lit mieux dans un script : `':(exclude)infra/'`.
-- **On peut en enchaîner plusieurs** : `-- . ':!infra/' ':!*.env' ':!docs/interne/'`.
+- **On peut en enchaîner plusieurs** : `-- ':!infra/' ':!*.env' ':!docs/interne/'`.
 - **Les motifs acceptent les jokers** : `':!*.env'` exclut tous les fichiers `.env`, à n'importe quel niveau.
-- **Toujours tester avant d'écrire le patch**, avec `--stat`, qui liste les fichiers retenus sans le contenu :
+- **La forme longue fait la même chose** et se lit mieux dans un script : `':(exclude)infra/'`.
 
-  ```bash
-  git diff --stat "$A" main -- . ':!infra/'
-  ```
+Le même pathspec fonctionne avec `git log`, `git add`, `git status`, `git grep`, `git restore` : `git log --oneline -- ':!docs/'` montre les commits qui touchent autre chose que la documentation.
 
-  Si un fichier exclu apparaît encore, l'exclusion est mal écrite.
+### Écrire le patch dans un fichier
 
-Le même pathspec fonctionne avec `git log`, `git add`, `git status`, `git grep`, `git restore` : `git log --oneline -- . ':!docs/'` montre les commits qui touchent autre chose que la documentation.
+La liste vous convient : la même commande, sans `--stat`, écrite dans un fichier :
+
+```bash
+git diff "$A" main -- ':!infra/' > ../sync.patch
+cat ../sync.patch
+```
+
+`> ../sync.patch` écrit le résultat dans un fichier, à côté des deux dépôts, au lieu de l'afficher. Le fichier contient exactement ce qu'affichait `git diff` : c'est du texte.
+
+Le dépôt `public/` n'intervient pas dans ce calcul. Le patch décrit comment passer de l'état `A` à l'état `main`. Comme `public/` contient exactement l'état `A` (hors exclusions), il pourra recevoir ce patch.
 
 ## 4. Relire le patch avant de l'appliquer, dans le dépôt public
 
@@ -214,7 +223,7 @@ git apply --summary ../sync.patch
 - `--stat` : un fichier par ligne, avec le nombre de lignes ajoutées et retirées. Il donne la taille du changement.
 - `--summary` : seulement les opérations sur les fichiers, `create mode` (création), `delete mode` (suppression), `rename` (renommage), `mode change` (droits). C'est la plus utile avant une publication : un nouveau fichier saute aux yeux, alors qu'il se noie dans un long `--stat`.
 
-Lisez la sortie de `--summary` avec la règle 1 en tête. **Un fichier ne devrait pas partir.** Ouvrez-le dans `../interne` pour vérifier. Pour régénérer le patch, retournez dans `interne/` (`cd ../interne`), relancez la commande de l'étape 3 en ajoutant l'exclusion qui manque (voir « Bien se servir des exclusions »), puis revenez dans `public/` et relancez `--summary` : le fichier doit avoir disparu.
+Lisez la sortie de `--summary` avec la règle 1 en tête. **Un fichier ne devrait pas partir.** Ouvrez-le dans `../interne` pour vérifier. Pour régénérer le patch, retournez dans `interne/` (`cd ../interne`), relancez la commande de l'étape 3 en ajoutant l'exclusion qui manque (voir « Exclure ce qui ne se publie pas »), puis revenez dans `public/` et relancez `--summary` : le fichier doit avoir disparu.
 
 ## 5. Vérifier que le patch s'applique
 
@@ -244,19 +253,31 @@ Si `git apply` échoue alors que `--check` passait, rien n'est appliqué : `git 
 
 ### Committer avec l'identité de publication
 
+Le message du commit public doit citer le commit interne publié, `main` d'`interne`. Il faut donc son identifiant, alors que vous êtes dans `public/`. Plutôt qu'un aller-retour avec `cd`, `git -C` exécute une commande dans un autre dossier :
+
+```bash
+B=$(git -C ../interne rev-parse main)
+C=$(git -C ../interne rev-parse --short main)
+echo "$B $C"
+```
+
+- `git -C ../interne` : exécute la commande **comme si vous étiez dans `../interne`**, sans changer de dossier. Équivalent de `(cd ../interne && git rev-parse main)` ;
+- `git rev-parse main` traduit le nom `main` en SHA complet. C'est la commande qu'utilisent les scripts pour obtenir un identifiant exact ;
+- `--short` donne la version courte (`847d180`), plus lisible dans un message.
+
+Puis le commit :
+
 ```bash
 git -c user.name="Equipe publication" -c user.email="publication@exemple.org" \
   commit -m "sync: interne@$C" \
   --trailer "Source-SHA=$B"
 ```
 
-Morceau par morceau :
-
 | Morceau | Rôle |
 |---|---|
-| `git -c user.name="…" -c user.email="…"` | fixe une configuration **pour cette seule commande**, sans toucher à votre `~/.gitconfig`. L'auteur et le committer du commit seront `Equipe publication`. La commande suivante retrouve votre identité habituelle |
+| `git -c user.name="…" -c user.email="…"` | fixe une configuration **pour cette seule commande**, sans toucher à votre `~/.gitconfig`. L'auteur et le committer du commit seront `Equipe publication`. La commande suivante retrouve votre identité habituelle. Attention : `-c` minuscule fixe une configuration, `-C` majuscule change de dossier |
 | `\` en fin de ligne | coupe une longue commande sur plusieurs lignes. Rien ne doit suivre le `\`, pas même un espace |
-| `-m "sync: interne@$C"` | le sujet du commit. `$C` est le SHA court interne noté à l'étape 3, ici `847d180` |
+| `-m "sync: interne@$C"` | le sujet du commit, avec le SHA court interne, ici `847d180` |
 | `--trailer "Source-SHA=$B"` | ajoute en fin de message la ligne `Source-SHA: <SHA complet>`. C'est elle que l'étape 2 lira à la prochaine publication |
 
 Vérifiez ce que vous venez de créer :
@@ -304,7 +325,7 @@ flowchart RL
 git -C ../interne format-patch -1 --stdout main | head -5
 ```
 
-- `git -C ../interne` : exécute la commande **comme si vous étiez dans `../interne`**, sans faire de `cd`. Vous restez dans `public/`. C'est pratique pour une commande ponctuelle sur un autre dépôt, et c'est ce qu'utilisent les scripts. On aurait pu écrire toutes les étapes de l'exercice ainsi, au prix de commandes plus longues et de la question « dans quel dépôt est ce `main` ? » ;
+- `git -C ../interne` : comme à l'étape 6, la commande s'exécute dans `interne/` sans quitter `public/` ;
 - `git format-patch -1 main` produit un fichier par commit (ici le dernier de `main`, dans `interne`), au format d'un e-mail ;
 - `--stdout` l'affiche au lieu d'écrire un fichier ;
 - `| head -5` ne garde que les 5 premières lignes.
